@@ -80,20 +80,25 @@ int main(int argc, char* argv[])
 	bool done = true;
 	while (done == true) // processor's main loop. Each iteration is equal to one clock cycle.  
 	{
-		//fetch
+		//fetch and classify
         myCPU.fetch();
-        cout << myCPU.current_instr->instr << endl;
+        cout << bitset<32>(myCPU.instr->instr) << " " << myCPU.instr->instr_type << endl;
 
-		// decode
-        
+		// decode and control
+        myCPU.mainControl();
+        myCPU.ALUControl();
+        myCPU.immGen();
+        myCPU.regRead();
+        myCPU.mainALU();
+        myCPU.regWrite();
 		
-		// ... 
+		// update PC
 		myCPU.incPC();
 		if (myCPU.readPC() > maxPC)
 			break;
 	}
-	int a0 =0;
-	int a1 =0;  
+	int a0 = myCPU.get_a0();
+	int a1 = myCPU.get_a1();
 	// print the results (you should replace a0 and a1 with your own variables that point to a0 and a1)
 	  cout << "(" << a0 << "," << a1 << ")" << endl;
 	
