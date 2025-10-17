@@ -90,6 +90,8 @@ int main(int argc, char* argv[])
         myCPU.immGen();
         myCPU.regRead();
         myCPU.mainALU();
+        myCPU.memread();
+        myCPU.memwrite();
         myCPU.regWrite();
 		
 		// update PC

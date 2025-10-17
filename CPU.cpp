@@ -7,7 +7,7 @@ CPU::CPU(unsigned char instrMem[])
     registerFile[0] = 0;    // sets x0 = 0
 	for (int i = 0; i < 4096; i++) //copy instrMEM
 	{
-		dmemory[i] = instrMem[i];
+		instr_memory[i] = instrMem[i];
 	}
     instr = nullptr;
 }
@@ -30,7 +30,7 @@ void CPU::fetch() {
     if (instr)
         delete instr;
     unsigned long instr_addr = PC * 4;
-    instr = new Instruction(dmemory[instr_addr], dmemory[instr_addr+1], dmemory[instr_addr+2], dmemory[instr_addr+3]);
+    instr = new Instruction(instr_memory[instr_addr], instr_memory[instr_addr+1], instr_memory[instr_addr+2], instr_memory[instr_addr+3]);
     
 }
 
@@ -38,6 +38,7 @@ void CPU::mainControl() {
     switch (instr->instr_type) {
         case 'R':
             registerWrite = true;
+            memoryRead = false;
             memoryWrite = false;
             pcWrite = false;
             immType = 0;
@@ -46,6 +47,7 @@ void CPU::mainControl() {
             break;
         case 'U':
             registerWrite = true;
+            memoryRead = false;
             memoryWrite = false;
             pcWrite = false;
             immType = 0;
@@ -54,9 +56,28 @@ void CPU::mainControl() {
             break;
         case 'I':
             registerWrite = true;
+            memoryRead = false;
             memoryWrite = false;
             pcWrite = false;
             immType = 1;
+            ALUSource = 'i';
+            RegWriteSource = 'a';
+            break;
+        case 'L':
+            registerWrite = true;
+            memoryRead = true;
+            memoryWrite = false;
+            pcWrite = false;
+            immType = 1;
+            ALUSource = 'i';
+            RegWriteSource = 'm';
+            break;
+        case 'S':
+            registerWrite = false;
+            memoryRead = false;
+            memoryWrite = true;
+            pcWrite = false;
+            immType = 2;
             ALUSource = 'i';
             RegWriteSource = 'a';
             break;
@@ -71,13 +92,13 @@ void CPU::ALUControl(){
         // R type instructions: SRA, SUB, AND
         case 'R':
             switch (instr->funct3) {
-                case 0: // func3 = 000: SUB
+                case 0: // funct3 = 000: SUB
                     ALUCtrl = 1;
                     break;
-                case 5: // func3 = 101: SRA
+                case 5: // funct3 = 101: SRA
                     ALUCtrl = 3;
                     break;
-                case 7: // func3 = 111: AND
+                case 7: // funct3 = 111: AND
                     ALUCtrl = 4;
                     break;
             }
@@ -86,16 +107,22 @@ void CPU::ALUControl(){
         // I type instructions: ADDI, ORI, SLTIU
         case 'I':
             switch (instr->funct3) {
-                case 0: // func3 = 000: ADDI
+                case 0: // funct3 = 000: ADDI
                     ALUCtrl = 0;
                     break;
-                case 3: // func3 = 011: SLTIU
+                case 3: // funct3 = 011: SLTIU
                     ALUCtrl = 6;
                     break;
-                case 6: // func3 = 110: ORI
+                case 6: // funct3 = 110: ORI
                     ALUCtrl = 5;
                     break;
             }
+            break;
+        
+        // Load and Save instructions:
+        case 'L':
+        case 'S':
+            ALUCtrl = 0;
             break;
     }
 }
@@ -109,6 +136,9 @@ void CPU::immGen() {
             break;
         case 1: // all I type instructions
             imm = ((int32_t)instr->instr) >> 20;
+            break;
+        case 2: // save instructions
+            imm = (((int32_t)instr->instr) >> 25 << 5) | instr->rd;
             break;
         default:
             break;
@@ -189,10 +219,40 @@ void CPU::regWrite() {
 
 // --- memory read and write ---
 void CPU::memread() {
-    return;
+    if (!memoryRead)
+        return;
+    switch (instr->funct3) {
+        case 2: // funct3 = 010: LW
+            memData = 
+                (dmemory[ALUres]) |
+                (dmemory[ALUres+1] << 8) |
+                (dmemory[ALUres+2] << 16) |
+                (dmemory[ALUres+3] << 24);
+            break;
+        case 4: // funct3 = 100: LBU
+            memData = dmemory[ALUres];
+            break;
+        default:
+            break;
+    }
 }
 void CPU::memwrite(){
-    return;
+    if (!memoryWrite)
+        return;
+    switch (instr->funct3) {
+        case 2: // funct3 = 010: SW
+            dmemory[ALUres] = reg2 & 0xff;
+            dmemory[ALUres+1] = (reg2 >> 8) & 0xff;
+            dmemory[ALUres+2] = (reg2 >> 16) & 0xff;
+            dmemory[ALUres+3] = (reg2 >> 24) & 0xff;
+            break;
+        case 1: // funct3 = 001: SHW
+            dmemory[ALUres] = reg2 & 0xff;
+            dmemory[ALUres+1] = (reg2 >> 8) & 0xff;
+            break;
+        default:
+            break;
+    }
 }
 
 // --- getting results ---
@@ -234,6 +294,12 @@ void Instruction::decode(uint32_t val) {
             break;
         case 0x13:
             instr_type = 'I';
+            break;
+        case 0x03:
+            instr_type = 'L';
+            break;
+        case 0x23:
+            instr_type = 'S';
             break;
         default:
             instr_type = 'F';

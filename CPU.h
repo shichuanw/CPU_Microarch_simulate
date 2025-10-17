@@ -25,17 +25,20 @@ public:
 
 class CPU {
 private:
-	unsigned char dmemory[4096]; //data memory byte addressable in little endian fashion;
-	unsigned long PC; //pc
+    // instruction memory
+	unsigned char instr_memory[4096];
+    // program counter
+	unsigned long PC;
     // simulates resigter profile with an array
     int registerFile[32];
-    // simulates memory of arbitrary size with a map
-    map<uint32_t, int> memory;
+    // data memory byte addressable in little endian fashion
+    map<uint32_t, uint8_t> dmemory;
     
     // control signals
     uint8_t immType;
     uint8_t ALUCtrl;
     bool registerWrite;
+    bool memoryRead;
     bool memoryWrite;
     bool pcWrite;
     char ALUSource;
