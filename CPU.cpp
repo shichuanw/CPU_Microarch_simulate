@@ -42,10 +42,15 @@ void CPU::mainControl() {
             pcWrite = false;
             immType = 0;
             ALUSource = 'r';
-            if (instr->opcode == 0x37)
-                RegWriteSource = 'i';
-            else
-                RegWriteSource = 'a';
+            RegWriteSource = 'a';
+            break;
+        case 'U':
+            registerWrite = true;
+            memoryWrite = false;
+            pcWrite = false;
+            immType = 0;
+            ALUSource = 'r';
+            RegWriteSource = 'i';
             break;
         case 'I':
             registerWrite = true;
@@ -60,7 +65,7 @@ void CPU::mainControl() {
     }
 }
 
-// ALUCtrl: add, sub, shift left, shift right, and, or
+// ALUCtrl: add, sub, shift left, shift right, and, or, lessthan
 void CPU::ALUControl(){
     switch (instr->instr_type) {
         // R type instructions: SRA, SUB, AND
@@ -85,7 +90,7 @@ void CPU::ALUControl(){
                     ALUCtrl = 0;
                     break;
                 case 3: // func3 = 011: SLTIU
-                    ALUCtrl = 2;
+                    ALUCtrl = 6;
                     break;
                 case 6: // func3 = 110: ORI
                     ALUCtrl = 5;
@@ -103,7 +108,7 @@ void CPU::immGen() {
             imm = instr->instr & 0xfffff000;
             break;
         case 1: // all I type instructions
-            imm = instr->rs2 | (instr->funct7 << 5);
+            imm = ((int32_t)instr->instr) >> 20;
             break;
         default:
             break;
@@ -138,13 +143,16 @@ void CPU::mainALU(){
             ALUres = reg1 << src;
             break;
         case 3:
-            ALUres = reg1 >> src;
+            ALUres = (int32_t)reg1 >> (src & 0x1f);
             break;
         case 4:
             ALUres = reg1 & src;
             break;
         case 5:
             ALUres = reg1 | src;
+            break;
+        case 6:
+            ALUres = ((uint32_t)reg1 < (uint32_t)src) ? 1 : 0;
             break;
         default:
             ALUres = 0;
@@ -166,7 +174,7 @@ void CPU::regWrite() {
         case 'i':
             registerFile[instr->rd] = imm;
             break;
-        case 'r':
+        case 'a':
             registerFile[instr->rd] = ALUres;
             break;
         case 'm':
@@ -219,8 +227,10 @@ void Instruction::decode(uint32_t val) {
     funct7 = (val >> 25) & 0x7F;         // bits [31:25]
     switch (opcode) {
         case 0x33:
-        case 0x37:
             instr_type = 'R';
+            break;
+        case 0x37:
+            instr_type = 'U';
             break;
         case 0x13:
             instr_type = 'I';
