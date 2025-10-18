@@ -60,7 +60,7 @@ int main(int argc, char* argv[])
         //cout<<instMem[i]<<endl;
         i++;
 		}
-	int maxPC= i/4; 
+	int maxPC = i; 
     
 //    for (unsigned int i:instMem) {
 //        cout << i << " ";
@@ -85,6 +85,7 @@ int main(int argc, char* argv[])
         cout << bitset<32>(myCPU.instr->instr) << " " << myCPU.instr->instr_type << endl;
 
 		// decode and control
+        myCPU.incPC();
         myCPU.mainControl();
         myCPU.ALUControl();
         myCPU.immGen();
@@ -95,7 +96,8 @@ int main(int argc, char* argv[])
         myCPU.regWrite();
 		
 		// update PC
-		myCPU.incPC();
+        myCPU.pcALU();
+        myCPU.updatePC();
 		if (myCPU.readPC() > maxPC)
 			break;
 	}

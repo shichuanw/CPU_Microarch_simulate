@@ -7,9 +7,9 @@
 using namespace std;
 
 
-class Instruction { // optional
+class Instruction {
 private:
-    void decode(uint32_t);
+    void decode(uint32_t);  // instruction decode helper function
 public:
     unsigned int opcode;
     unsigned int rs1;
@@ -17,7 +17,7 @@ public:
     unsigned int rd;
     unsigned int funct3;
     unsigned int funct7;
-    uint32_t instr;       // instruction
+    uint32_t instr;
     Instruction(unsigned char b0, unsigned char b1, unsigned char b2, unsigned char b3); // constructor
     char instr_type;
     
@@ -34,16 +34,17 @@ private:
     // data memory byte addressable in little endian fashion
     map<uint32_t, uint8_t> dmemory;
     
-    // control signals
+    // Control signals
     uint8_t immType;
     uint8_t ALUCtrl;
     bool registerWrite;
     bool memoryRead;
     bool memoryWrite;
-    bool pcWrite;
+    char pcWrite;
     char ALUSource;
     char RegWriteSource;
     
+    // Datapath
     // stores generated immediate value
     int imm;
     // stores values of r1 and r2 within a single cycle
@@ -52,6 +53,10 @@ private:
     int ALUres;
     // stores memory read data
     int memData;
+    // stores next PC
+    unsigned long nextPC;
+    // stores jump PC
+    unsigned long PCres;
 
 
 public:
@@ -59,6 +64,7 @@ public:
 	CPU(unsigned char inst_mem[]);
     ~CPU();
 	unsigned long readPC();
+    
 	void incPC();
     
     // Controller
@@ -73,6 +79,8 @@ public:
     void regWrite();
     void memread();
     void memwrite();
+    void pcALU();
+    void updatePC();
     
     // get results
     int get_a0();

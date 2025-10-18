@@ -3,9 +3,9 @@
 // -- implementation of CPU simulation --
 CPU::CPU(unsigned char instrMem[])
 {
-	PC = 0; //set PC to 0
-    registerFile[0] = 0;    // sets x0 = 0
-	for (int i = 0; i < 4096; i++) //copy instrMEM
+	PC = 0;                         // set PC to 0
+    registerFile[0] = 0;            // sets x0 = 0
+	for (int i = 0; i < 4096; i++)  // copy instrMEM
 	{
 		instr_memory[i] = instrMem[i];
 	}
@@ -16,31 +16,33 @@ CPU::~CPU() {
     delete instr;
 }
 
-
 unsigned long CPU::readPC()
 {
 	return PC;
 }
+
 void CPU::incPC()
 {
-	PC++;
+	nextPC = PC + 4;
 }
 
+// loads new instruction into instr, which classifies the instruction
 void CPU::fetch() {
     if (instr)
         delete instr;
-    unsigned long instr_addr = PC * 4;
+    unsigned long instr_addr = PC;
     instr = new Instruction(instr_memory[instr_addr], instr_memory[instr_addr+1], instr_memory[instr_addr+2], instr_memory[instr_addr+3]);
     
 }
 
+// sends out control signals based on opcode
 void CPU::mainControl() {
     switch (instr->instr_type) {
         case 'R':
             registerWrite = true;
             memoryRead = false;
             memoryWrite = false;
-            pcWrite = false;
+            pcWrite = 'n';
             immType = 0;
             ALUSource = 'r';
             RegWriteSource = 'a';
@@ -49,7 +51,7 @@ void CPU::mainControl() {
             registerWrite = true;
             memoryRead = false;
             memoryWrite = false;
-            pcWrite = false;
+            pcWrite = 'n';
             immType = 0;
             ALUSource = 'r';
             RegWriteSource = 'i';
@@ -58,7 +60,7 @@ void CPU::mainControl() {
             registerWrite = true;
             memoryRead = false;
             memoryWrite = false;
-            pcWrite = false;
+            pcWrite = 'n';
             immType = 1;
             ALUSource = 'i';
             RegWriteSource = 'a';
@@ -67,7 +69,7 @@ void CPU::mainControl() {
             registerWrite = true;
             memoryRead = true;
             memoryWrite = false;
-            pcWrite = false;
+            pcWrite = 'n';
             immType = 1;
             ALUSource = 'i';
             RegWriteSource = 'm';
@@ -76,9 +78,27 @@ void CPU::mainControl() {
             registerWrite = false;
             memoryRead = false;
             memoryWrite = true;
-            pcWrite = false;
+            pcWrite = 'n';
             immType = 2;
             ALUSource = 'i';
+            RegWriteSource = 'a';
+            break;
+        case 'J':
+            registerWrite = true;
+            memoryRead = false;
+            memoryWrite = false;
+            pcWrite = 'j';
+            immType = 1;
+            ALUSource = 'i';
+            RegWriteSource = 'p';
+            break;
+        case 'B':
+            registerWrite = false;
+            memoryRead = false;
+            memoryWrite = false;
+            pcWrite = 'b';
+            immType = 3;
+            ALUSource = 'r';
             RegWriteSource = 'a';
             break;
         default:
@@ -122,13 +142,22 @@ void CPU::ALUControl(){
         // Load and Save instructions:
         case 'L':
         case 'S':
-            ALUCtrl = 0;
+            ALUCtrl = 0;    // add to get address
+            break;
+            
+        // Branch and Jump instruction:
+        case 'J':
+            ALUCtrl = 0;    // add to get address
+            break;
+        case 'B':
+            ALUCtrl = 1;    // sub to check if equal
             break;
     }
 }
 
 
 // --- Arithmatic units ---
+// generates immediate value based on immtype
 void CPU::immGen() {
     switch (immType) {
         case 0: // LUI only
@@ -140,13 +169,21 @@ void CPU::immGen() {
         case 2: // save instructions
             imm = (((int32_t)instr->instr) >> 25 << 5) | instr->rd;
             break;
-        default:
+        case 3: // Branch instructions
+            imm = 0;
+            imm |= ((instr->instr >> 31) & 0x1)  << 12; // imm[12]
+            imm |= ((instr->instr >> 25) & 0x3F) << 5;  // imm[10:5]
+            imm |= ((instr->instr >> 8)  & 0xF)  << 1;  // imm[4:1]
+            imm |= ((instr->instr >> 7)  & 0x1)  << 11; // imm[11]
+            if (imm & 0x1000) {
+                imm |= 0xFFFFE000;
+            }
             break;
     }
     return;
 }
 
-// Operates According to ALUCtrl
+// Operates according to ALUCtrl and ALUSource
 void CPU::mainALU(){
     // decides operand 2 based on ALUSource
     int src;
@@ -155,8 +192,6 @@ void CPU::mainALU(){
             src = imm;
             break;
         case 'r':
-            src = reg2;
-            break;
         default:
             src = reg2;
             break;
@@ -197,6 +232,7 @@ void CPU::regRead(){
     return;
 }
 
+// writes back to register if necessary
 void CPU::regWrite() {
     if (!registerWrite)
         return;
@@ -210,6 +246,9 @@ void CPU::regWrite() {
         case 'm':
             registerFile[instr->rd] = memData;
             break;
+        case 'p':
+            registerFile[instr->rd] = (uint32_t)nextPC;
+            break;
         default:
             registerFile[instr->rd] = ALUres;
             break;
@@ -218,6 +257,7 @@ void CPU::regWrite() {
 }
 
 // --- memory read and write ---
+// reads from memory if necessary
 void CPU::memread() {
     if (!memoryRead)
         return;
@@ -236,6 +276,7 @@ void CPU::memread() {
             break;
     }
 }
+// writes to memory if necessary
 void CPU::memwrite(){
     if (!memoryWrite)
         return;
@@ -251,6 +292,29 @@ void CPU::memwrite(){
             dmemory[ALUres+1] = (reg2 >> 8) & 0xff;
             break;
         default:
+            break;
+    }
+}
+
+// --- Updating PC ---
+// Calculates brance destination
+void CPU::pcALU() {
+    PCres = PC + imm;
+}
+// Updates PC based on pcWrite
+void CPU::updatePC() {
+    switch (pcWrite) {
+        case 'j':
+            PC = ALUres & ~1;
+            break;
+        case 'b':
+            if (ALUres != 0) {
+                cout << "Branching to " << PCres << endl;
+                PC = PCres;
+                break;
+            }
+        default:
+            PC = nextPC;
             break;
     }
 }
@@ -300,6 +364,12 @@ void Instruction::decode(uint32_t val) {
             break;
         case 0x23:
             instr_type = 'S';
+            break;
+        case 0x67:
+            instr_type = 'J';
+            break;
+        case 0x63:
+            instr_type = 'B';
             break;
         default:
             instr_type = 'F';
